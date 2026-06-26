@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FTTH Planning Dashboard - Sorong & Papua Barat Daya</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <link class="no-print" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        /* Desain Background Gradasi Bertema Alam Papua Barat Daya (Hutan Tropis & Laut Raja Ampat) */
+        .bg-papua-nature {
+            background: radial-gradient(circle at top right, rgba(16, 185, 129, 0.08), transparent 45%),
+                        radial-gradient(circle at bottom left, rgba(6, 182, 212, 0.1), transparent 50%),
+                        linear-gradient(135deg, #0b1528 0%, #042429 60%, #021a11 100%);
+            background-attachment: fixed;
+        }
+        
+        /* Gaya Kaca Bertekstur (Glassmorphism) */
+        .glass-panel {
+            background: rgba(15, 32, 39, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(20, 184, 166, 0.15);
+        }
+
+        /* Ornamen Garis Ukiran Tradisional Khas Papua (Pola Geometris Tifa/Perisai) */
+        .papua-carving-line {
+            height: 8px;
+            background-color: #0f172a;
+            background-image: linear-gradient(45deg, #14b8a6 25%, transparent 25%, transparent 75%, #14b8a6 75%, #14b8a6), 
+                              linear-gradient(45deg, #14b8a6 25%, transparent 25%, transparent 75%, #14b8a6 75%, #14b8a6);
+            background-size: 16px 16px;
+            background-position: 0 0, 8px 8px;
+            opacity: 0.4;
+            border-radius: 4px;
+            margin: 1rem 0;
+        }
+
+        @media print {
+            body { background: white !important; color: black !important; }
+            aside, .no-print, button, .papua-carving-line { display: none !important; }
+            main { padding: 0 !important; margin: 0 !important; width: 100% !important; }
+            .glass-panel { background: none !important; border: 1px solid #cbd5e1 !important; backdrop-filter: none !important; color: black !important; }
+            input, select { border: none !important; border-bottom: 1px dashed #94a3b8 !important; background-color: transparent !important; color: black !important; padding: 0 !important; }
+            th { background-color: #f1f5f9 !important; color: black !important; border-bottom: 2px solid #cbd5e1 !important; }
+            td { border-bottom: 1px solid #e2e8f0 !important; color: black !important; }
+            .text-white, .text-emerald-400, .text-cyan-400, .text-amber-400, .text-teal-300 { color: black !important; }
+            #map { display: none !important; }
+        }
+        
+        /* Filter Gelap hanya untuk Peta Vector agar kontras jalanan menyatu, Satelit dibiarkan murni HD */
+        .map-dark-hd .leaflet-layer:not(.satellite-layer) { 
+            filter: invert(100%) hue-rotate(180deg) brightness(105%) contrast(105%); 
+        }
+    </style>
+</head>
+<body class="bg-papua-nature text-slate-100 font-sans antialiased min-h-screen" x-data="ftthPlanner()" x-init="initDashboard()">
+
+    <div class="flex min-h-screen">
+        <aside class="w-66 bg-slate-950/85 border-r border-teal-900/40 p-5 shadow-2xl hidden md:flex flex-col justify-between no-print backdrop-blur-md relative overflow-hidden">
+            <div class="absolute -right-10 top-1/4 opacity-5 text-slate-100 pointer-events-none">
+                <i class="fa-solid fa-dove text-[180px]"></i>
+            </div>
+
+            <div>
+                <div class="flex flex-col gap-1 mb-4 border-b border-slate-800 pb-4">
+                    <div class="flex items-center gap-2">
+                        <div class="text-amber-400 flex items-center justify-center relative">
+                            <i class="fa-solid fa-dove text-xl"></i>
+                            <i class="fa-solid fa-feather absolute -top-2 -right-1 text-[10px] transform rotate-45 text-amber-300"></i>
+                        </div>
+                        <h1 class="text-xl font-black tracking-wider bg-gradient-to-r from-teal-400 via-emerald-400 to-amber-400 bg-clip-text text-transparent">PBD PROJECT</h1>
+                    </div>
+                    <p class="text-[10px] uppercase font-bold text-amber-500 tracking-widest mt-1"><i class="fa-solid fa-sun mr-1"></i> Bumi Cendrawasih</p>
+                </div>
+                
+                <div class="papua-carving-line !my-3 opacity-20"></div>
+
+                <nav class="space-y-2 mt-4">
+                    <a href="#" class="flex items-center gap-3 px-4 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 rounded-xl text-white font-semibold shadow-md shadow-emerald-900/30 transition">
+                        <i class="fa-solid fa-map-location-dot"></i> Planning Dashboard
+                    </a>
+                </nav>
+
+                <div class="mt-8 px-2 opacity-40 hover:opacity-70 transition duration-300 flex flex-col items-center gap-4">
+                    <svg class="w-full max-w-[120px] h-auto" viewBox="0 0 100 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M 50 10 C 15 35, 15 65, 50 85 C 85 65, 85 35, 50 10 Z" stroke="#fbbf24" stroke-width="2.5"/>
+                        <path d="M 50 25 C 30 42, 30 58, 50 73 C 70 58, 70 42, 50 25 Z" stroke="#14b8a6" stroke-width="1.5"/>
+                        <path d="M 50 85 C 15 110, 15 140, 50 160 C 85 140, 85 110, 50 85 Z" stroke="#fbbf24" stroke-width="2.5"/>
+                        <path d="M 50 100 C 30 117, 30 133, 50 148 C 70 133, 70 117, 50 100 Z" stroke="#14b8a6" stroke-width="1.5"/>
+                        <circle cx="50" cy="48" r="5" fill="#fbbf24"/>
+                        <circle cx="50" cy="122" r="5" fill="#fbbf24"/>
+                    </svg>
+                    <span class="text-[9px] uppercase tracking-widest text-slate-500 font-bold block text-center">Ornamen Asmat & Sentani</span>
+                </div>
+            </div>
+            
+            <div class="border-t border-teal-950/60 pt-4 bg-emerald-950/20 p-3 rounded-xl border border-emerald-900/30 z-10">
+                <p class="text-[10px] text-teal-400 uppercase tracking-widest font-bold">Master Designer</p>
+                <p class="text-md font-extrabold text-white">Willy Hosyo</p>
+                <p class="text-[11px] text-slate-400 mt-1"><i class="fa-solid fa-location-dot text-rose-400 mr-1"></i> Base: Kota Sorong</p>
+                <p class="text-[11px] text-slate-500 mt-0.5"><i class="fa-regular fa-calendar-days mr-1"></i> 26 Juni 2026</p>
+            </div>
+        </aside>
+
+        <main class="flex-1 p-6 md:p-10 overflow-y-auto flex flex-col justify-between">
+            <div>
+                <header class="mb-6 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                    <div>
+                        <div class="flex items-center gap-2 text-xs font-bold text-amber-400 uppercase tracking-widest mb-1">
+                            <i class="fa-solid fa-dove animate-bounce"></i> Pesona Alam & Seni Papua Barat Daya
+                        </div>
+                        <h2 class="text-3xl font-black text-white tracking-tight print:text-black flex items-center gap-3">
+                            Dashboard Perencanaan FTTH
+                        </h2>
+                        <p class="text-slate-400 mt-0.5 text-sm print:text-slate-600">Sistem Perencanaan Jaringan Kabel Optik, Pemetaan Titik Rumah & Estimasi Budget Lapangan</p>
+                    </div>
+                    <div class="flex flex-wrap gap-3 no-print w-full lg:w-auto">
+                        <button @click="resetAllData()" class="bg-gradient-to-r from-rose-600 to-red-700 hover:from-rose-700 hover:to-red-800 text-white font-bold px-5 py-2.5 rounded-xl shadow-lg transition flex items-center gap-2 transform hover:scale-103 cursor-pointer text-sm">
+                            <i class="fa-solid fa-trash-arrow-up"></i> Reset Semua Data
+                        </button>
+                        <button @click="window.print()" class="bg-gradient-to-r from-teal-500 via-emerald-600 to-amber-500 hover:from-teal-600 hover:to-amber-600 text-white font-bold px-5 py-2.5 rounded-xl shadow-lg transition flex items-center gap-2 transform hover:scale-103 cursor-pointer text-sm">
+                            <i class="fa-solid fa-print"></i> Cetak / Eksport PDF
+                        </button>
+                        <button @click="exportData()" class="bg-slate-900/80 border border-slate-700 hover:border-cyan-500 text-cyan-400 font-bold px-5 py-2.5 rounded-xl shadow-lg transition flex items-center gap-2 transform hover:scale-103 cursor-pointer text-sm">
+                            <i class="fa-solid fa-file-code"></i> Export JSON
+                        </button>
+                    </div>
+                </header>
+
+                <div class="papua-carving-line"></div>
+
+                <div class="glass-panel p-6 rounded-2xl mb-8 shadow-xl border-l-4 border-l-amber-500 print:bg-white print:border-slate-300">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-amber-400 mb-4 print:text-slate-700 flex items-center gap-2">
+                        <i class="fa-solid fa-user-check print:text-black"></i> Validasi Identitas Pengawas Wilayah Adat
+                    </h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1 font-medium">Nama Personil / Pengerja Lapangan:</label>
+                            <input type="text" x-model="namaPengerja" placeholder="Masukkan nama teknisi pelaksana..." class="w-full bg-slate-950/60 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500 transition font-semibold text-white print:text-black print:border-b print:border-slate-400">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1 font-medium">Divisi Operasional Wilayah Raya:</label>
+                            <input type="text" placeholder="Contoh: Operator Deploy Jaringan Utama - PBD" class="w-full bg-slate-950/60 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500 transition text-white print:text-black print:border-b print:border-slate-400">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="glass-panel p-6 rounded-2xl mb-8 shadow-xl no-print">
+                    <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-4">
+                        <div>
+                            <h3 class="text-md font-bold text-white flex items-center gap-2">
+                                <i class="fa-solid fa-map-location-dot text-emerald-400"></i> Modul Geografis Pemetaan Spasial Tanah Papua
+                            </h3>
+                            <p class="text-xs text-slate-400 mt-0.5" x-text="mapMode === 'tiang' ? 'Klik peta untuk menaruh Tiang Jaringan Baru. Kabel otomatis tersambung dari tiang sebelumnya.' : (mapMode === 'rumah' ? 'Klik lokasi rumah pelanggan di peta, form pendaftaran otomatis akan langsung muncul di bawah.' : 'Hubungkan manual: Klik pada TIANG AWAL, kemudian sambungkan dengan mengklik TIANG BERIKUTNYA.')"></p>
+                        </div>
+                        <div class="flex flex-wrap gap-2 items-center w-full lg:w-auto">
+                            <div class="flex bg-slate-950 rounded-xl p-1 border border-slate-800 mr-2">
+                                <button @click="changeMapStyle('vector')" :class="mapStyle === 'vector' ? 'bg-teal-600 text-white' : 'text-slate-400 hover:text-white'" class="px-3 py-1 text-xs font-bold rounded-lg transition cursor-pointer">Vector Street</button>
+                                <button @click="changeMapStyle('satellite')" :class="mapStyle === 'satellite' ? 'bg-teal-600 text-white' : 'text-slate-400 hover:text-white'" class="px-3 py-1 text-xs font-bold rounded-lg transition cursor-pointer">Satelit Ultra-HD (Google)</button>
+                            </div>
+
+                            <button @click="mapMode = 'tiang'; selectedTiangA = null;" :class="mapMode === 'tiang' ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white border-transparent shadow-md shadow-indigo-900/40' : 'bg-slate-950 text-slate-400 border border-slate-800'" class="px-3 py-2 text-xs font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer flex-1 lg:flex-initial justify-center">
+                                <i class="fa-solid fa-location-dot text-indigo-400"></i> Mode: + Tiang
+                            </button>
+                            <button @click="mapMode = 'kabel'; selectedTiangA = null;" :class="mapMode === 'kabel' ? 'bg-gradient-to-r from-cyan-600 to-cyan-700 text-white border-transparent shadow-md shadow-cyan-900/40' : 'bg-slate-950 text-slate-400 border border-slate-800'" class="px-3 py-2 text-xs font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer flex-1 lg:flex-initial justify-center">
+                                <i class="fa-solid fa-bezier-curve text-cyan-400"></i> Mode: Hubung Kabel
+                            </button>
+                            <button @click="mapMode = 'rumah'; selectedTiangA = null;" :class="mapMode === 'rumah' ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white border-transparent shadow-md shadow-emerald-900/40' : 'bg-slate-950 text-slate-400 border border-slate-800'" class="px-3 py-2 text-xs font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer flex-1 lg:flex-initial justify-center">
+                                <i class="fa-solid fa-house text-emerald-400"></i> Mode: + Rumah
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div id="map" :class="mapStyle === 'vector' ? 'map-dark-hd' : ''" class="w-full h-[520px] bg-slate-950 rounded-xl border border-slate-800 shadow-inner mb-4 z-10 transition-all duration-300"></div>
+
+                    <div x-show="showHouseForm" x-transition class="bg-gradient-to-br from-emerald-950/60 to-slate-950/90 border border-emerald-500/40 p-5 rounded-xl mt-4 shadow-xl">
+                        <div class="flex justify-between items-center mb-3 border-b border-emerald-900/40 pb-2">
+                            <h4 class="text-sm font-bold text-emerald-400 flex items-center gap-2"><i class="fa-solid fa-circle-plus animate-pulse"></i> Formulir Pelanggan Baru Terdeteksi Otomatis</h4>
+                            <span class="text-[11px] font-mono bg-emerald-900/50 text-emerald-300 px-2 py-0.5 rounded" x-text="'Koordinat: ' + tempHouseData.lokasi"></span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1 font-semibold">Nama Pemilik / Kode Rumah</label>
+                                <input type="text" x-model="tempHouseData.nama" class="w-full bg-slate-900 border border-slate-700/60 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1 font-semibold">Paket Langganan Fiber</label>
+                                <select x-model="tempHouseData.paket" @change="updateTempCost()" class="w-full bg-slate-900 border border-slate-700/60 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
+                                    <option value="Standard">Standard (Rp 350.000)</option>
+                                    <option value="Premium">Premium + Jalur Khusus (Rp 600.000)</option>
+                                    <option value="Corporate">Corporate / Bisnis (Rp 1.200.000)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1 font-semibold">Nomor HP / Whatsapp Aktif</label>
+                                <input type="text" x-model="tempHouseData.kontak" placeholder="Contoh: 0812XXXXXXXX" class="w-full bg-slate-900 border border-slate-700/60 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
+                            </div>
+                        </div>
+                        <div class="flex justify-end gap-2">
+                            <button @click="showHouseForm = false" class="bg-slate-900 border border-slate-800 text-slate-400 hover:text-white px-4 py-1.5 rounded-lg text-xs font-semibold cursor-pointer">Batal</button>
+                            <button @click="saveAutomaticHouse()" class="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white px-5 py-1.5 rounded-lg text-xs font-bold shadow-md cursor-pointer">Simpan Ke Database Tabel</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+                    <div class="glass-panel p-4 rounded-2xl relative border-t-2 border-t-indigo-500 shadow-lg">
+                        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Tiang</p>
+                        <p class="text-2xl font-black mt-0.5 text-white print:text-black" x-text="tiangList.length"></p>
+                        <p class="text-xs text-indigo-400 font-bold mt-1">Rp <span x-text="formatRupiah(calculateTotal('tiangList'))"></span></p>
+                    </div>
+                    <div class="glass-panel p-4 rounded-2xl relative border-t-2 border-t-cyan-500 shadow-lg">
+                        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Kabel</p>
+                        <p class="text-2xl font-black mt-0.5 text-white print:text-black" x-text="kabelList.length"></p>
+                        <p class="text-xs text-cyan-400 font-bold mt-1">Rp <span x-text="formatRupiah(calculateTotal('kabelList'))"></span></p>
+                    </div>
+                    <div class="glass-panel p-4 rounded-2xl relative border-t-2 border-t-amber-500 shadow-lg">
+                        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total ODP</p>
+                        <p class="text-2xl font-black mt-0.5 text-white print:text-black" x-text="odpList.length"></p>
+                        <p class="text-xs text-amber-400 font-bold mt-1">Rp <span x-text="formatRupiah(calculateTotal('odpList'))"></span></p>
+                    </div>
+                    <div class="glass-panel p-4 rounded-2xl relative border-t-2 border-t-rose-400 shadow-lg">
+                        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total ODC</p>
+                        <p class="text-2xl font-black mt-0.5 text-white print:text-black" x-text="odcList.length"></p>
+                        <p class="text-xs text-rose-400 font-bold mt-1">Rp <span x-text="formatRupiah(calculateTotal('odcList'))"></span></p>
+                    </div>
+                    <div class="glass-panel p-4 rounded-2xl col-span-2 lg:col-span-1 relative border-t-2 border-t-emerald-400 shadow-lg">
+                        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Rumah Terdaftar</p>
+                        <p class="text-2xl font-black mt-0.5 text-white print:text-black" x-text="rumahList.length"></p>
+                        <p class="text-xs text-emerald-400 font-bold mt-1">Rp <span x-text="formatRupiah(calculateTotal('rumahList'))"></span></p>
+                    </div>
+                </div>
+
+                <div class="bg-gradient-to-r from-teal-950 via-slate-900 to-emerald-950 border border-teal-500/20 p-6 rounded-2xl mb-10 flex flex-col sm:flex-row justify-between items-center gap-4 shadow-2xl print:bg-white print:border-slate-400">
+                    <div class="flex items-center gap-4">
+                        <div class="p-3.5 bg-gradient-to-br from-emerald-500 via-teal-600 to-amber-500 rounded-xl text-white shadow-lg no-print flex items-center justify-center">
+                            <i class="fa-solid fa-dove text-lg"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-lg font-bold text-teal-100 print:text-black">Kalkulasi Anggaran Total Infrastruktur Jaringan</h3>
+                            <p class="text-xs text-slate-400 print:text-slate-600">Akumulasi biaya real-time material lapangan, bentangan kabel, dan biaya registrasi rumah</p>
+                        </div>
+                    </div>
+                    <div class="text-center sm:text-right">
+                        <span class="text-[10px] uppercase font-extrabold tracking-widest text-amber-400 block print:text-slate-700">Estimasi Finansial Global</span>
+                        <span class="text-3xl font-black text-amber-300 tracking-tight print:text-black">Rp <span x-text="formatRupiah(grandTotal())"></span></span>
+                    </div>
+                </div>
+
+                <div class="space-y-10">
+                    <section class="glass-panel rounded-2xl p-6 shadow-xl print:border-slate-300">
+                        <div class="flex justify-between items-center mb-2">
+                            <h3 class="text-md font-bold flex items-center gap-2 text-indigo-300 print:text-black"><i class="fa-solid fa-tower-cell no-print text-indigo-400"></i> 1. Lembar Konstruksi Tiang Jaringan</h3>
+                            <button @click="addItem('tiangList', {nama:'Tiang Tambahan', lokasi:'Input Manual', biaya:1200000})" class="bg-indigo-600/10 border border-indigo-500/30 text-indigo-300 hover:bg-indigo-600 hover:text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 no-print cursor-pointer">
+                                <i class="fa-solid fa-plus"></i> Tambah Manual
+                            </button>
+                        </div>
+                        <div class="papua-carving-line"></div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="text-xs uppercase text-slate-400 border-b border-slate-800">
+                                        <th class="py-3 px-2 w-12 text-center">No</th>
+                                        <th class="py-3 px-4">Identitas Tiang</th>
+                                        <th class="py-3 px-4">Sumbu Koordinat GPS</th>
+                                        <th class="py-3 px-4 w-64">Biaya Pengadaan (Rp)</th>
+                                        <th class="py-3 px-2 w-12 text-center no-print">Hapus</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <template x-for="(item, index) in tiangList" :key="index">
+                                        <tr class="border-b border-slate-800/50 hover:bg-slate-900/30 transition">
+                                            <td class="py-3 px-2 text-center font-bold text-slate-600" x-text="index + 1"></td>
+                                            <td class="py-2 px-4"><input type="text" x-model="item.nama" class="w-full bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"></td>
+                                            <td class="py-2 px-4"><input type="text" x-model="item.lokasi" class="w-full bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"></td>
+                                            <td class="py-2 px-4"><input type="number" x-model.number="item.biaya" class="w-full bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"></td>
+                                            <td class="py-2 px-2 text-center no-print">
+                                                <button @click="removeTiang(index)" class="text-rose-500 hover:text-rose-400 p-1 transition cursor-pointer"><i class="fa-solid fa-trash-can"></i></button>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="mt-4 flex justify-between items-center bg-slate-950/50 p-4 rounded-xl border border-slate-800 text-right print:bg-slate-100 print:border-slate-300">
+                            <span class="text-xs font-bold text-slate-400 uppercase print:text-slate-700">Subtotal Anggaran Tiang:</span>
+                            <span class="text-md font-black text-indigo-400 print:text-black">Rp <span x-text="formatRupiah(calculateTotal('tiangList'))"></span></span>
+                        </div>
+                    </section>
+
+                    <section class="glass-panel rounded-2xl p-6 shadow-xl print:border-slate-300">
+                        <div class="flex justify-between items-center mb-2">
+                            <h3 class="text-md font-bold flex items-center gap-2 text-cyan-300 print:text-black"><i class="fa-solid fa-bezier-curve no-print text-cyan-400"></i> 2. Lembar Bentangan Kabel Fiber Optic</h3>
+                            <button @click="addItem('kabelList', {nama:'Kabel Tambahan', titik:'Manual', panjang:100, biaya:1500000})" class="bg-cyan-600/10 border border-cyan-500/30 text-cyan-300 hover:bg-cyan-600 hover:text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 no-print cursor-pointer">
+                                <i class="fa-solid fa-plus"></i> Tambah Manual
+                            </button>
+                        </div>
+                        <div class="papua-carving-line"></div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="text-xs uppercase text-slate-400 border-b border-slate-800">
+                                        <th class="py-3 px-2 w-12 text-center">No</th>
+                                        <th class="py-3 px-4">Nama Kabel</th>
+                                        <th class="py-3 px-4">Jalur Distribusi</th>
+                                        <th class="py-3 px-4 w-32">Panjang (m)</th>
+                                        <th class="py-3 px-4 w-64">Biaya (Rp)</th>
+                                        <th class="py-3 px-2 w-12 text-center no-print">Hapus</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <template x-for="(item, index) in kabelList" :key="index">
+                                        <tr class="border-b border-slate-800/50 hover:bg-slate-900/30 transition">
+                                            <td class="py-3 px-2 text-center font-bold text-slate-600" x-text="index + 1"></td>
+                                            <td class="py-2 px-4"><input type="text" x-model="item.nama" class="w-full bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"></td>
+                                            <td class="py-2 px-4"><input type="text" x-model="item.titik" class="w-full bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"></td>
+                                            <td class="py-2 px-4"><input type="number" x-model.number="item.panjang" class="w-full bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"></td>
+                                            <td class="py-2 px-4"><input type="number" x-model.number="item.biaya" class="w-full bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"></td>
+                                            <td class="py-2 px-2 text-center no-print">
+                                                <button @click="removeKabel(index)" class="text-rose-500 hover:text-rose-400 p-1 transition cursor-pointer"><i class="fa-solid fa-trash-can"></i></button>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="mt-4 flex justify-between items-center bg-slate-950/50 p-4 rounded-xl border border-slate-800 text-right print:bg-slate-100 print:border-slate-300">
+                            <span class="text-xs font-bold text-slate-400 uppercase print:text-slate-700">Subtotal Anggaran Kabel:</span>
+                            <span class="text-md font-black text-cyan-400 print:text-black">Rp <span x-text="formatRupiah(calculateTotal('kabelList'))"></span></span>
+                        </div>
+                    </section>
+
+                    <section class="glass-panel rounded-2xl p-6 shadow-xl print:border-slate-300">
+                        <div class="flex justify-between items-center mb-2">
+                            <h3 class="text-md font-bold flex items-center gap-2 text-amber-300 print:text-black"><i class="fa-solid fa-box-archive no-print text-amber-400"></i> 3. Lembar Distribusi Optical Distribution Pack (ODP)</h3>
+                            <button @click="addItem('odpList', {nama:'ODP-Baru', lokasi:'Jalan Protokol', biaya:850000})" class="bg-amber-600/10 border border-amber-500/30 text-amber-300 hover:bg-amber-600 hover:text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 no-print cursor-pointer">
+                                <i class="fa-solid fa-plus"></i> Tambah ODP
+                            </button>
+                        </div>
+                        <div class="papua-carving-line"></div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="text-xs uppercase text-slate-400 border-b border-slate-800">
+                                        <th class="py-3 px-2 w-12 text-center">No</th>
+                                        <th class="py-3 px-4">Nama Perangkat</th>
+                                        <th class="py-3 px-4">Area Sektor</th>
+                                        <th class="py-3 px-4 w-64">Biaya Material (Rp)</th>
+                                        <th class="py-3 px-2 w-12 text-center no-print">Hapus</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <template x-for="(item, index) in odpList" :key="index">
+                                        <tr class="border-b border-slate-800/50 hover:bg-slate-900/30 transition">
+                                            <td class="py-3 px-2 text-center font-bold text-slate-600" x-text="index + 1"></td>
+                                            <td class="py-2 px-4"><input type="text" x-model="item.nama" class="w-full bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500"></td>
+                                            <td class="py-2 px-4"><input type="text" x-model="item.lokasi" class="w-full bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500"></td>
+                                            <td class="py-2 px-4"><input type="number" x-model.number="item.biaya" class="w-full bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500"></td>
+                                            <td class="py-2 px-2 text-center no-print">
+                                                <button @click="removeItem('odpList', index)" class="text-rose-500 hover:text-rose-400 p-1 transition cursor-pointer"><i class="fa-solid fa-trash-can"></i></button>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="mt-4 flex justify-between items-center bg-slate-950/50 p-4 rounded-xl border border-slate-800 text-right print:bg-slate-100 print:border-slate-300">
+                            <span class="text-xs font-bold text-slate-400 uppercase print:text-slate-700">Subtotal Anggaran ODP:</span>
+                            <span class="text-md font-black text-amber-400 print:text-black">Rp <span x-text="formatRupiah(calculateTotal('odpList'))"></span></span>
+                        </div>
+                    </section>
+
+                    <section class="glass-panel rounded-2xl p-6 shadow-xl print:border-slate-300">
+                        <div class="flex justify-between items-center mb-2">
+                            <h3 class="text-md font-bold flex items-center gap-2 text-rose-300 print:text-black"><i class="fa-solid fa-server no-print text-rose-400"></i> 4. Lembar Pusat Optical Distribution Cabinet (ODC)</h3>
+                            <button @click="addItem('odcList', {nama:'ODC-Sentral', lokasi:'Sentral KK', biaya:15000000})" class="bg-rose-600/10 border border-rose-500/30 text-rose-300 hover:bg-rose-600 hover:text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 no-print cursor-pointer">
+                                <i class="fa-solid fa-plus"></i> Tambah ODC
+                            </button>
+                        </div>
+                        <div class="papua-carving-line"></div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="text-xs uppercase text-slate-400 border-b border-slate-800">
+                                        <th class="py-3 px-2 w-12 text-center">No</th>
+                                        <th class="py-3 px-4">Nama Kabinet</th>
+                                        <th class="py-3 px-4">Lokasi Pusat</th>
+                                        <th class="py-3 px-4 w-64">Biaya Modul (Rp)</th>
+                                        <th class="py-3 px-2 w-12 text-center no-print">Hapus</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <template x-for="(item, index) in odcList" :key="index">
+                                        <tr class="border-b border-slate-800/50 hover:bg-slate-900/30 transition">
+                                            <td class="py-3 px-2 text-center font-bold text-slate-600" x-text="index + 1"></td>
+                                            <td class="py-2 px-4"><input type="text" x-model="item.nama" class="w-full bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-rose-500"></td>
+                                            <td class="py-2 px-4"><input type="text" x-model="item.lokasi" class="w-full bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-rose-500"></td>
+                                            <td class="py-2 px-4"><input type="number" x-model.number="item.biaya" class="w-full bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-rose-500"></td>
+                                            <td class="py-2 px-2 text-center no-print">
+                                                <button @click="removeItem('odcList', index)" class="text-rose-500 hover:text-rose-400 p-1 transition cursor-pointer"><i class="fa-solid fa-trash-can"></i></button>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="mt-4 flex justify-between items-center bg-slate-950/50 p-4 rounded-xl border border-slate-800 text-right print:bg-slate-100 print:border-slate-300">
+                            <span class="text-xs font-bold text-slate-400 uppercase print:text-slate-700">Subtotal Anggaran ODC:</span>
+                            <span class="text-md font-black text-rose-400 print:text-black">Rp <span x-text="formatRupiah(calculateTotal('odcList'))"></span></span>
+                        </div>
+                    </section>
+
+                    <section class="glass-panel rounded-2xl p-6 shadow-xl border-t-4 border-t-emerald-500 print:border-slate-300">
+                        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+                            <h3 class="text-md font-bold flex items-center gap-2 text-emerald-400 print:text-black"><i class="fa-solid fa-house-circle-check no-print"></i> 5. Database Registrasi Rumah Pelanggan (Homepass Terdaftar)</h3>
+                            <span class="text-[11px] bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 px-3 py-1 rounded-xl no-print">💡 Klik pada peta dalam "Mode: Tambah Rumah" untuk mengisi tabel ini otomatis</span>
+                        </div>
+                        <div class="papua-carving-line"></div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="text-xs uppercase text-slate-400 border-b border-slate-800">
+                                        <th class="py-3 px-2 w-12 text-center">No</th>
+                                        <th class="py-3 px-4">Nama Pelanggan</th>
+                                        <th class="py-3 px-4">Paket Data</th>
+                                        <th class="py-3 px-4">Kontak / HP</th>
+                                        <th class="py-3 px-4">Koordinat Wilayah</th>
+                                        <th class="py-3 px-4 w-48">Biaya Sambung (Rp)</th>
+                                        <th class="py-3 px-2 w-12 text-center no-print">Hapus</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <template x-for="(item, index) in rumahList" :key="index">
+                                        <tr class="border-b border-slate-800/50 hover:bg-slate-900/30 transition">
+                                            <td class="py-3 px-2 text-center font-bold text-slate-600" x-text="index + 1"></td>
+                                            <td class="py-2 px-4"><input type="text" x-model="item.nama" class="w-full bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"></td>
+                                            <td class="py-2 px-4">
+                                                <select x-model="item.paket" @change="updateTableCost(index)" class="bg-slate-950 border border-slate-800 text-slate-200 rounded-lg px-2 py-1 text-xs">
+                                                    <option value="Standard">Standard</option>
+                                                    <option value="Premium">Premium</option>
+                                                    <option value="Corporate">Corporate</option>
+                                                </select>
+                                            </td>
+                                            <td class="py-2 px-4"><input type="text" x-model="item.kontak" class="w-full bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"></td>
+                                            <td class="py-2 px-4 text-xs font-mono text-slate-400" x-text="item.lokasi"></td>
+                                            <td class="py-2 px-4"><input type="number" x-model.number="item.biaya" class="w-full bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"></td>
+                                            <td class="py-2 px-2 text-center no-print">
+                                                <button @click="removeRumah(index)" class="text-rose-500 hover:text-rose-400 p-1 transition cursor-pointer"><i class="fa-solid fa-trash-can"></i></button>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                    <template x-if="rumahList.length === 0">
+                                        <tr>
+                                            <td colspan="7" class="py-8 text-center text-xs text-slate-500 italic">Belum ada titik rumah yang Anda pilih pada peta wilayah Papua Barat Daya.</td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="mt-4 flex justify-between items-center bg-slate-950/50 p-4 rounded-xl border border-slate-800 text-right print:bg-slate-100 print:border-slate-300">
+                            <span class="text-xs font-bold text-slate-400 uppercase print:text-slate-700">Subtotal Anggaran Sambungan Rumah:</span>
+                            <span class="text-md font-black text-emerald-400 print:text-black">Rp <span x-text="formatRupiah(calculateTotal('rumahList'))"></span></span>
+                        </div>
+                    </section>
+                </div>
+            </div>
+
+            <div class="hidden print:flex justify-between items-center mt-16 text-black text-sm">
+                <div class="text-center">
+                    <p>Mengetahui,</p>
+                    <p class="font-bold mt-16 border-t border-black pt-1 w-48">Willy Hosyo</p>
+                    <p class="text-xs text-slate-500">Project Master / Designer</p>
+                </div>
+                <div class="text-center">
+                    <p>Personil Lapangan Wilayah,</p>
+                    <p class="font-bold mt-16 border-t border-black pt-1 w-48" x-text="namaPengerja || '...........................'"></p>
+                    <p class="text-xs text-slate-500">Teknisi Pelaksana</p>
+                </div>
+            </div>
+
+            <div class="papua-carving-line !my-6"></div>
+
+            <footer class="pt-2 text-center text-xs text-slate-500 flex flex-col sm:flex-row justify-between items-center gap-2 print:text-black print:border-slate-300">
+                <p>&copy; 2026 FTTH Planner Dashboard. All rights reserved.</p>
+                <p>Designed by <span class="text-teal-400 font-medium print:text-black">Willy Hosyo</span> &bull; Terdaftar Regional <span class="text-amber-400 print:text-black">Papua Barat Daya</span></p>
+            </footer>
+        </main>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <script>
+        let map;
+        let mapMarkers = [];
+        let mapPolylines = [];
+        let currentTileLayer;
+        const defaultCenter = [-0.8785, 131.2512]; // Koordinat Awal Sorong
+
+        function ftthPlanner() {
+            return {
+                namaPengerja: '',
+                mapMode: 'tiang',
+                mapStyle: 'satellite',
+                selectedTiangA: null,
+                showHouseForm: false, 
+                tempHouseData: { nama: '', lokasi: '', biaya: 350000, paket: 'Standard', kontak: '', lat: 0, lng: 0 },
+                tiangList: [
+                    { id: 1, nama: 'Tiang 01', lokasi: '-0.8785, 131.2512', biaya: 1200000, lat: -0.8785, lng: 131.2512 },
+                    { id: 2, nama: 'Tiang 02', lokasi: '-0.8795, 131.2530', biaya: 1200000, lat: -0.8795, lng: 131.2530 }
+                ],
+                kabelList: [
+                    { nama: 'Kabel Utama Feeder', titik: 'Tiang 01 -> Tiang 02', panjang: 230, biaya: 3450000, path: [[-0.8785, 131.2512], [-0.8795, 131.2530]] }
+                ],
+                odpList: [],
+                odcList: [],
+                rumahList: [],
+
+                initDashboard() {
+                    // Inisialisasi peta dengan limit zoom ultra tinggi
+                    map = L.map('map', {
+                        center: defaultCenter,
+                        zoom: 17, 
+                        maxZoom: 20, 
+                        detectRetina: true
+                    });
+
+                    this.setTileLayer();
+
+                    map.on('click', (e) => {
+                        if (this.mapMode === 'tiang') {
+                            this.handleMapClick(e.latlng, 'tiang');
+                        } else if (this.mapMode === 'rumah') {
+                            this.triggerAutomaticHouseForm(e.latlng);
+                        }
+                    });
+
+                    this.renderMapElements();
+                },
+
+                // FITUR BARU: RESET GLOBAL DENGAN KONFIRMASI AMAN
+                resetAllData() {
+                    if (confirm("Apakah Anda yakin ingin menghapus SEMUA data perencanaan (Tiang, Kabel, ODP, ODC, dan Rumah)? Tindakan ini tidak dapat dibatalkan.")) {
+                        // 1. Kosongkan semua array data di AlpineJS
+                        this.tiangList = [];
+                        this.kabelList = [];
+                        this.odpList = [];
+                        this.odcList = [];
+                        this.rumahList = [];
+                        this.showHouseForm = false;
+                        this.selectedTiangA = null;
+
+                        // 2. Bersihkan render peta & setel ulang posisi kamera ke pusat default
+                        this.renderMapElements();
+                        map.setView(defaultCenter, 17);
+                    }
+                },
+
+                setTileLayer() {
+                    if (currentTileLayer) {
+                        map.removeLayer(currentTileLayer);
+                    }
+
+                    if (this.mapStyle === 'satellite') {
+                        currentTileLayer = L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+                            maxZoom: 20,
+                            maxNativeZoom: 20,
+                            className: 'satellite-layer',
+                            attribution: '&copy; Google Maps Satellite High-Definition'
+                        });
+                    } else {
+                        currentTileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+                            maxZoom: 20,
+                            maxNativeZoom: 19,
+                            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+                        });
+                    }
+
+                    currentTileLayer.addTo(map);
+                },
+
+                changeMapStyle(style) {
+                    this.mapStyle = style;
+                    this.setTileLayer();
+                },
+
+                handleMapClick(latlng, type) {
+                    const lat = latlng.lat;
+                    const lng = latlng.lng;
+                    
+                    if (type === 'tiang') {
+                        const tiangSebelumnya = this.tiangList.length > 0 ? this.tiangList[this.tiangList.length - 1] : null;
+                        const nextId = this.tiangList.length > 0 ? Math.max(...this.tiangList.map(t => t.id || 0)) + 1 : 1;
+                        const nomorTiang = this.tiangList.length + 1;
+                        
+                        const tiangBaru = {
+                            id: nextId,
+                            nama: `Tiang-${nomorTiang.toString().padStart(2, '0')}`,
+                            lokasi: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+                            biaya: 1200000,
+                            lat: lat,
+                            lng: lng
+                        };
+
+                        this.tiangList.push(tiangBaru);
+
+                        if (tiangSebelumnya) {
+                            const p1 = L.latLng(tiangSebelumnya.lat, tiangSebelumnya.lng);
+                            const p2 = L.latLng(tiangBaru.lat, tiangBaru.lng);
+                            const panjangMeter = Math.round(p1.distanceTo(p2));
+                            const nomorKabel = this.kabelList.length + 1;
+
+                            this.kabelList.push({
+                                nama: `Kabel FO-${nomorKabel.toString().padStart(2, '0')}`,
+                                titik: `${tiangSebelumnya.nama} ➔ ${tiangBaru.nama}`,
+                                panjang: panjangMeter,
+                                biaya: panjangMeter * 15000,
+                                path: [[tiangSebelumnya.lat, tiangSebelumnya.lng], [tiangBaru.lat, tiangBaru.lng]]
+                            });
+                        }
+
+                        this.renderMapElements();
+                    }
+                },
+
+                triggerAutomaticHouseForm(latlng) {
+                    const nomorBaru = this.rumahList.length + 1;
+                    this.tempHouseData = {
+                        nama: `Rumah Pelanggan ${nomorBaru.toString().padStart(2, '0')}`,
+                        lokasi: `${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`,
+                        paket: 'Standard',
+                        biaya: 350000,
+                        kontak: '',
+                        lat: latlng.lat,
+                        lng: latlng.lng
+                    };
+                    this.showHouseForm = true;
+                },
+
+                updateTempCost() {
+                    if (this.tempHouseData.paket === 'Standard') this.tempHouseData.biaya = 350000;
+                    if (this.tempHouseData.paket === 'Premium') this.tempHouseData.biaya = 600000;
+                    if (this.tempHouseData.paket === 'Corporate') this.tempHouseData.biaya = 1200000;
+                },
+
+                updateTableCost(index) {
+                    let item = this.rumahList[index];
+                    if (item.paket === 'Standard') item.biaya = 350000;
+                    if (item.paket === 'Premium') item.biaya = 600000;
+                    if (item.paket === 'Corporate') item.biaya = 1200000;
+                },
+
+                saveAutomaticHouse() {
+                    this.rumahList.push({ ...this.tempHouseData });
+                    this.showHouseForm = false;
+                    this.renderMapElements();
+                },
+
+                handleTiangClick(tiang) {
+                    if (this.mapMode !== 'kabel') return;
+
+                    if (!this.selectedTiangA) {
+                        this.selectedTiangA = tiang;
+                        alert(`Tiang Awal dipilih: ${tiang.nama}. Sekarang klik tiang berikutnya untuk disambungkan.`);
+                    } else {
+                        if (this.selectedTiangA.id === tiang.id) {
+                            alert("Pilih tiang pendukung yang berbeda.");
+                            return;
+                        }
+
+                        const p1 = L.latLng(this.selectedTiangA.lat, this.selectedTiangA.lng);
+                        const p2 = L.latLng(tiang.lat, tiang.lng);
+                        const panjangMeter = Math.round(p1.distanceTo(p2));
+                        const nomorKabel = this.kabelList.length + 1;
+
+                        this.kabelList.push({
+                            nama: `Kabel FO-${nomorKabel.toString().padStart(2, '0')}`,
+                            titik: `${this.selectedTiangA.nama} ➔ ${tiang.nama}`,
+                            panjang: panjangMeter,
+                            biaya: panjangMeter * 15000,
+                            path: [[this.selectedTiangA.lat, this.selectedTiangA.lng], [tiang.lat, tiang.lng]]
+                        });
+
+                        this.selectedTiangA = null;
+                        this.renderMapElements();
+                    }
+                },
+
+                renderMapElements() {
+                    mapMarkers.forEach(m => map.removeLayer(m));
+                    mapPolylines.forEach(p => map.removeLayer(p));
+                    mapMarkers = [];
+                    mapPolylines = [];
+
+                    this.tiangList.forEach((t) => {
+                        if (t.lat && t.lng) {
+                            const marker = L.marker([t.lat, t.lng]).addTo(map)
+                                .bindPopup(`<b>${t.nama}</b><br>${t.lokasi}`);
+                            marker.on('click', () => { this.handleTiangClick(t); });
+                            mapMarkers.push(marker);
+                        }
+                    });
+
+                    this.rumahList.forEach((r) => {
+                        if (r.lat && r.lng) {
+                            const hMarker = L.circleMarker([r.lat, r.lng], {
+                                radius: 8,
+                                fillColor: '#10b981',
+                                color: '#047857',
+                                weight: 2,
+                                opacity: 1,
+                                fillOpacity: 0.9
+                            }).addTo(map).bindPopup(`<b>${r.nama}</b><br>Paket: ${r.paket}`);
+                            mapMarkers.push(hMarker);
+                        }
+                    });
+
+                    this.kabelList.forEach(k => {
+                        if (k.path && k.path.length > 0) {
+                            const polyline = L.polyline(k.path, {
+                                color: "#06b6d4",
+                                weight: 4,
+                                opacity: 0.9
+                            }).addTo(map);
+                            mapPolylines.push(polyline);
+                        }
+                    });
+                },
+
+                removeTiang(index) { this.tiangList.splice(index, 1); this.renderMapElements(); },
+                removeKabel(index) { this.kabelList.splice(index, 1); this.renderMapElements(); },
+                removeRumah(index) { this.rumahList.splice(index, 1); this.renderMapElements(); },
+                addItem(listName, template) { this[listName].push({...template}); },
+                removeItem(listName, index) { this[listName].splice(index, 1); },
+                calculateTotal(listName) { return this[listName].reduce((sum, item) => sum + (Number(item.biaya) || 0), 0); },
+                grandTotal() {
+                    return this.calculateTotal('tiangList') + this.calculateTotal('kabelList') + 
+                           this.calculateTotal('odpList') + this.calculateTotal('odcList') + this.calculateTotal('rumahList');
+                },
+                formatRupiah(num) { return new Intl.NumberFormat('id-ID').format(num); },
+
+                exportData() {
+                    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({
+                        master_designer: "Willy Hosyo",
+                        regional: "Papua Barat Daya",
+                        tiang: this.tiangList,
+                        kabel: this.kabelList,
+                        rumah: this.rumahList,
+                        grandTotal: this.grandTotal()
+                    }, null, 2));
+                    const downloadAnchor = document.createElement('a');
+                    downloadAnchor.setAttribute("href", dataStr);
+                    downloadAnchor.setAttribute("download", "perencanaan_ftth_cendrawasih.json");
+                    document.body.appendChild(downloadAnchor);
+                    downloadAnchor.click();
+                    downloadAnchor.remove();
+                }
+            }
+        }
+    </script>
+</body>
+</html>
